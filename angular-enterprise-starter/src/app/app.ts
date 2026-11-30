@@ -1,79 +1,85 @@
-import { Component, computed, effect, signal, ChangeDetectionStrategy } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { catchError, finalize, of } from 'rxjs';
 import { MainLayout } from './layouts/main-layout/main-layout';
 import { Card } from './shared/components/card/card';
 import { Loader } from './shared/components/loader/loader';
 import { Modal } from './shared/components/modal/modal';
 import { DataTable, TableColumn } from './shared/components/data-table/data-table';
-
-interface DemoProduct {
-  id: number;
-  name: string;
-  category: string;
-  price: number;
-  stock: number;
-}
+import { Product, ProductsService } from './core/services/products';
 
 @Component({
   selector: 'app-root',
   imports: [MainLayout, Card, Loader, Modal, DataTable],
   templateUrl: './app.html',
-  changeDetection: ChangeDetectionStrategy.Eager,
   styleUrl: './app.css',
 })
-export class App {
+export class App implements OnInit {
+  // Inyección de dependencias moderna (sin constructor)
+  private readonly productsService = inject(ProductsService);
+
   protected readonly isLoading = signal(false);
+  protected readonly errorMessage = signal<string | null>(null);
   protected readonly searchTerm = signal('');
-  protected readonly selectedProduct = signal<DemoProduct | null>(null);
+  protected readonly selectedProduct = signal<Product | null>(null);
+  protected readonly products = signal<Product[]>([]);
 
-  protected readonly products = signal<DemoProduct[]>([
-    { id: 1, name: 'Teclado Mecánico', category: 'Periféricos', price: 95000, stock: 12 },
-    { id: 2, name: 'Monitor 24" IPS', category: 'Monitores', price: 240000, stock: 5 },
-    { id: 3, name: 'Mouse Ergonómico', category: 'Periféricos', price: 110000, stock: 0 },
-    { id: 4, name: 'Café en Grano 1kg', category: 'Oficina', price: 32000, stock: 18 },
-  ]);
-
-  // Configuración tipada de columnas para nuestra DataTable<DemoProduct>
-  protected readonly columns: TableColumn<DemoProduct>[] = [
+  protected readonly columns: TableColumn<Product>[] = [
     { key: 'id', label: 'ID' },
     { key: 'name', label: 'Producto' },
     { key: 'category', label: 'Categoría' },
     {
       key: 'price',
       label: 'Precio',
-      format: (row) => `$${row.price.toLocaleString('es-AR')}`,
+      format: (row) => `USD ${row.price.toFixed(2)}`,
     },
     {
       key: 'stock',
-      label: 'Estado',
+      label: 'Stock',
       format: (row) => (row.stock > 0 ? `${row.stock} u.` : 'Sin stock'),
     },
   ];
 
-  // COMPUTED: se recalcula automáticamente cada vez que cambia searchTerm() o products()
   protected readonly filteredProducts = computed(() => {
     const term = this.searchTerm().trim().toLowerCase();
     if (!term) return this.products();
 
     return this.products().filter(
-      (p) => p.name.toLowerCase().includes(term) || p.category.toLowerCase().includes(term),
+      (p) =>
+        p.name.toLowerCase().includes(term) ||
+        p.category.toLowerCase().includes(term)
     );
   });
 
-  // COMPUTED: deriva si el modal está abierto sin duplicar estado booleano
   protected readonly isModalOpen = computed(() => this.selectedProduct() !== null);
 
-  // COMPUTED: suma total del valor en inventario de los productos filtrados
   protected readonly totalInventoryValue = computed(() =>
-    this.filteredProducts().reduce((acc, item) => acc + item.price * item.stock, 0),
+    this.filteredProducts().reduce((acc, item) => acc + item.price * item.stock, 0)
   );
 
-  constructor() {
-    // EFFECT: abrí F12 -> Console en el navegador para verlo reaccionar al filtrar
-    effect(() => {
-      console.log(
-        `[Signals Effect] Filtro: "${this.searchTerm()}" | Coincidencias: ${this.filteredProducts().length}`,
-      );
-    });
+  ngOnInit(): void {
+    this.loadProducts();
+  }
+
+  protected loadProducts(): void {
+    this.isLoading.set(true);
+    this.errorMessage.set(null);
+
+    this.productsService
+      .getCatalog(15)
+      .pipe(
+        catchError((err) => {
+          console.error('Error al consultar la API:', err);
+          this.errorMessage.set(
+            'No se pudieron cargar los productos. Verificá tu conexión o la URL de la API.'
+          );
+          // of([]) devuelve un Observable seguro con un array vacío para no romper la suscripción
+          return of<Product[]>([]);
+        }),
+        finalize(() => this.isLoading.set(false))
+      )
+      .subscribe((data) => {
+        this.products.set(data);
+      });
   }
 
   protected onSearch(event: Event): void {
@@ -81,12 +87,7 @@ export class App {
     this.searchTerm.set(value);
   }
 
-  protected simulateReload(): void {
-    this.isLoading.set(true);
-    setTimeout(() => this.isLoading.set(false), 900);
-  }
-
-  protected openProductDetail(product: DemoProduct): void {
+  protected openProductDetail(product: Product): void {
     this.selectedProduct.set(product);
   }
 

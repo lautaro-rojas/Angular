@@ -1,23 +1,31 @@
 <app-main-layout>
   <app-card
-    title="Catálogo de prueba (Shared Components)"
+    title="Catálogo conectado por HTTP (BaseApiService + RxJS)"
     [subtitle]="
       'Mostrando ' +
       filteredProducts().length +
-      ' productos · Inventario: $' +
-      totalInventoryValue().toLocaleString('es-AR')
+      ' productos · Inventario: USD ' +
+      totalInventoryValue().toFixed(2)
     "
   >
-    <!-- Este botón cae automáticamente en <ng-content select="[card-actions]" /> -->
     <button
       card-actions
       type="button"
       class="btn-primary"
-      (click)="simulateReload()"
+      (click)="loadProducts()"
       [disabled]="isLoading()"
     >
-      Simular recarga
+      Recargar desde API
     </button>
+
+    @if (errorMessage(); as error) {
+      <div class="error-banner" role="alert">
+        <span>{{ error }}</span>
+        <button type="button" class="btn-secondary" (click)="loadProducts()">
+          Reintentar
+        </button>
+      </div>
+    }
 
     <div class="toolbar">
       <input
@@ -30,18 +38,17 @@
     </div>
 
     @if (isLoading()) {
-      <app-loader message="Consultando catálogo..." />
+      <app-loader message="Consultando API REST..." />
     } @else {
       <app-data-table
         [data]="filteredProducts()"
         [columns]="columns"
-        emptyMessage="Ningún producto coincide con tu búsqueda."
+        emptyMessage="No se encontraron productos."
         (rowClick)="openProductDetail($event)"
       />
     }
   </app-card>
 
-  <!-- Modal reutilizable conectado al producto seleccionado -->
   <app-modal
     [isOpen]="isModalOpen()"
     [title]="selectedProduct()?.name ?? ''"
@@ -51,7 +58,7 @@
       <div class="detail-grid">
         <p><strong>ID:</strong> #{{ product.id }}</p>
         <p><strong>Categoría:</strong> {{ product.category }}</p>
-        <p><strong>Precio:</strong> ${{ product.price.toLocaleString('es-AR') }}</p>
+        <p><strong>Precio:</strong> USD {{ product.price.toFixed(2) }}</p>
         <p><strong>Stock actual:</strong> {{ product.stock }} unidades</p>
       </div>
     }
